@@ -12,6 +12,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "aspi_esp32"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "defmt",
+ "embassy-executor",
+ "embassy-time",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "esp-println",
+ "esp-rtos",
+ "heapless 0.9.3",
+ "static_cell",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -592,7 +608,7 @@ dependencies = [
  "esp-riscv-rt",
  "esp-rom-sys",
  "esp-sync",
- "esp32 0.40.2",
+ "esp32",
  "esp32c2",
  "esp32c3",
  "esp32c6",
@@ -670,7 +686,7 @@ dependencies = [
  "cfg-if",
  "document-features",
  "esp-metadata-generated",
- "esp32 0.40.2",
+ "esp32",
 ]
 
 [[package]]
@@ -710,22 +726,6 @@ dependencies = [
  "esp-metadata-generated",
  "riscv",
  "xtensa-lx",
-]
-
-[[package]]
-name = "esp32"
-version = "0.1.0"
-dependencies = [
- "critical-section",
- "defmt",
- "embassy-executor",
- "embassy-time",
- "esp-bootloader-esp-idf",
- "esp-hal",
- "esp-println",
- "esp-rtos",
- "heapless 0.9.3",
- "static_cell",
 ]
 
 [[package]]
