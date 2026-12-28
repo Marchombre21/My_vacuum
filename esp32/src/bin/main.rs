@@ -26,7 +26,9 @@ use esp_println as _;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
-    loop {}
+    loop {
+        info!("Panic!");
+    }
 }
 
 esp_bootloader_esp_idf::esp_app_desc!();
