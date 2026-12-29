@@ -56,7 +56,7 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 'esp_port',
-                default_value='/dev/serial0',
+                default_value='/dev/ttyAMA0',
                 description='Serial port of the ESP32',
             ),
             DeclareLaunchArgument(

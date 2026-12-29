@@ -20,7 +20,7 @@ class ImuBridge(Node):
 
     def __init__(self):
         super().__init__('imu_bridge')
-        self.declare_parameter('port', '/dev/serial0')
+        self.declare_parameter('port', '/dev/ttyAMA0')
         self.declare_parameter('frame_id', 'imu_link')
         self.declare_parameter('ticks_per_rev', 1980)
         port = self.get_parameter('port').value

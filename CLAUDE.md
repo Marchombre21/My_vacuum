@@ -54,7 +54,7 @@ Python format `'>7h2i'`. 115200 baud. Conversion to ROS units is done on the Pi,
 
 ### `ros2_ws/src/` — colcon workspace (never nest packages)
 - **`aspi_imu_bridge`** (Python, node `imu_bridge`, class in `imubridge.py`): only one process can read the serial port, so this node publishes everything coming from the ESP32, and will later send it the motor commands.
-  - Parameters: `port`, `frame_id`, `ticks_per_rev` (1980 = 44 × 45, unverified guess).
+  - Parameters: `port`, `frame_id`, `ticks_per_rev` (1980 = 44 × 45, gear ratio confirmed on the bench).
   - The first 200 packets (~2 s) are used for gyro calibration and not published. **The IMU must stay still**; a high `angular_velocity_covariance` means a bad calibration: restart the bridge.
   - The right wheel's count is negated (mirrored motor).
 - **`aspi_odometry`** (Python, node `odom_maker`, class in `aspiodom.py`): parameters `radius` (0.0335 m), `wheels_distance` (0.2 m), `publish_tf` (set to false once `robot_localization` publishes `odom → base_link`). Covariances are starting values to tune. The math is explained in `notes.md`.
@@ -95,11 +95,11 @@ ros2 launch aspi_bringup visu.launch.py
 - SSH with password: host `aspi`, user `*****`. The IP can change and `aspi.lan` can be outdated: check the box's page.
 - The repo is in `~/Aspi`, read only (HTTPS): push from the PC, then `git pull` + `make build` on the Pi. New dependencies: `rosdep install --from-paths src --ignore-src -r -y`.
 - Long commands: `tmux new -A -s install`. Shut down with `sudo poweroff`. After a boot-file update it boots twice (~5 min).
-- **ESP32 port: `/dev/ttyAMA0`** (GPIO14/15). `/dev/serial0`, the default `esp_port`, does not exist on the Pi 5. `serial-getty@ttyAMA0` is masked, otherwise it locks the port (`Permission denied`).
+- **ESP32 port: `/dev/ttyAMA0`** (GPIO14/15). It is the default `esp_port` (`/dev/serial0` does not exist on the Pi 5). `serial-getty@ttyAMA0` is masked, otherwise it locks the port (`Permission denied`).
 - Lidar port: `/dev/ttyUSB0`, or the stable name, needed if the ESP32 is also plugged in USB (`ttyUSB` numbers can swap): `/dev/serial/by-id/usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_3c6ccb821d5ef011b4e255401045c30f-if00-port0`
 
 ```bash
-ros2 launch aspi_bringup robot.launch.py esp_port:=/dev/ttyAMA0
+ros2 launch aspi_bringup robot.launch.py
 ```
 
 ## Pitfalls
@@ -117,14 +117,13 @@ ros2 launch aspi_bringup robot.launch.py esp_port:=/dev/ttyAMA0
 
 - ESP32 → Pi link and IMU (2026-12-28), at rest: gyro within ±0.003 rad/s (variances 3.5–6.4e-06), accel variances 0.4–1.2e-03, accel z ≈ 10.36 lying flat (sensor offset of about 5 %, not corrected).
 - Lidar alone: `/scan` at 10.0 Hz, 720 points per turn, `range_max` 16 m.
-- Wheels: Ø 67 mm with the tire (sold as 65).
+- Wheels: Ø 67 mm with the tire (sold as 65). Encoders tested by hand on 2026-12-29: 1:45 ratio, signs of both wheels and `i16` wrap-around OK.
 - Pi: about 52 °C idle, without a cooler.
 
 ## Next steps
 
-1. **Encoder bench test** (procedures in `docs/materiel.md`): gear ratio → `ticks_per_rev`, counting direction, `i16` wrap-around.
-2. **Whole `robot.launch.py` with the lidar**, first map. Check that lidar 0° points forward (an object in front appears at +x, else `rpy="0 0 ${pi}"` on `laser_joint`). Then switch the Fixed Frame of `rviz/aspi.rviz` from `odom` to `map`. `slam_toolbox` is not installed on the home PC (only needed to run this launch there).
-3. **Motor control** (ESP32 PWM, commands from the Pi), then Nav2 (`robot_radius: 0.125`). Before wiring the Pi's TX pin: check that `/proc/cmdline` has no `console=ttyAMA0`, otherwise the kernel may write to the ESP32.
+1. **Whole `robot.launch.py` with the lidar**, first map. Check that lidar 0° points forward (an object in front appears at +x, else `rpy="0 0 ${pi}"` on `laser_joint`). Then switch the Fixed Frame of `rviz/aspi.rviz` from `odom` to `map`. `slam_toolbox` is not installed on the home PC (only needed to run this launch there).
+2. **Motor control** (ESP32 PWM, commands from the Pi), then Nav2 (`robot_radius: 0.125`). Before wiring the Pi's TX pin: check that `/proc/cmdline` has no `console=ttyAMA0`, otherwise the kernel may write to the ESP32.
 
 To check once the robot is assembled:
 - Pushed forward, both wheel positions must grow (else fix the signs in the bridge).

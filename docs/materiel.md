@@ -26,22 +26,10 @@ Toujours câbler **le Pi éteint**.
 ## Moteurs des roues et encodeurs
 
 - Moteurs à courant continu avec réducteur, 12 V, 130 tr/min à vide (kit générique, probablement type JGA25-370). Environ 0,44 m/s à vide, 0,3 à 0,35 m/s attendus sur le robot.
-- Fils : rouge/blanc = moteur ; bleu/noir = alimentation de l'encodeur, **en 3,3 V** (pour ne pas abîmer l'ESP32) ; jaune/vert = voies A/B.
+- Fils : rouge/blanc = moteur ; bleu/noir = alimentation de l'encodeur, **en 3,3 V** (pour ne pas abîmer l'ESP32) ; jaune = voie A, vert = voie B. Prévoir des connexions solides : si l'encodeur se débranche, rien ne le signale, la roue semble juste arrêtée.
 - Encodeur : 11 impulsions par tour de **moteur**, soit 44 comptes en ×4. Comptes par tour de roue = 44 × rapport de réduction.
-- Rapport de réduction : **à mesurer**. Supposé 1:45, soit 1980 comptes par tour de roue et environ 0,1 mm par compte.
+- Rapport de réduction : 1:45 (confirmé à la main), soit 1980 comptes par tour de roue et environ 0,1 mm par compte.
 - Roue : Ø 67 mm mesuré avec le pneu, circonférence ≈ 210 mm.
-
-### Mesurer le rapport de réduction
-
-1. Brancher l'encodeur d'un moteur : GPIO25/26, 3,3 V, GND. Laisser rouge/blanc débranchés.
-2. Lancer le bridge avec `ticks_per_rev:=1`, et attendre 2 s la fin de la calibration.
-3. Noter `position` sur `/joint_states`, tourner la roue de 10 tours à la main, noter à nouveau.
-4. Comptes = (position après − position avant) ÷ 2π. Rapport = comptes ÷ 440. `ticks_per_rev` = comptes ÷ 10.
-5. Noter aussi dans quel sens de rotation la position augmente.
-
-### Vérifier le passage de la limite du compteur (i16)
-
-Le compteur matériel ne va que jusqu'à 32767, puis doit repartir de -32768. Vérifier que le total continue de grandir au-delà : environ 16,5 tours de roue à la main, ou le moteur branché directement sur la batterie (rouge/blanc) pendant environ 15 s.
 
 ## Pilote des moteurs
 

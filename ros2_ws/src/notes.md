@@ -1,3 +1,44 @@
+# Utiliser ROS 2
+
+## Les mots de base
+    Un robot ROS, c'est plusieurs petits programmes qui se parlent.
+    - Nœud : un programme qui fait une seule chose (imu_bridge lit l'ESP32, odom_maker calcule
+      la position, rplidar_node lit le lidar).
+    - Topic : un canal nommé où les nœuds publient et écoutent des messages (/joint_states, /scan).
+    - Paramètre : un réglage donné à un nœud au démarrage (port, ticks_per_rev).
+    - Package : un dossier qui regroupe des nœuds ou des fichiers launch.
+
+## ros2 run : démarrer un seul nœud
+        ros2 run aspi_imu_bridge imu_bridge --ros-args -p ticks_per_rev:=1
+    - aspi_imu_bridge : le package
+    - imu_bridge : le nœud à démarrer
+    - --ros-args : « ce qui suit, ce sont des réglages ROS »
+    - -p nom:=valeur : un paramètre (remettre -p devant chacun)
+    Pratique pour tester une seule chose, comme les encodeurs avec le bridge.
+
+## ros2 launch : démarrer plusieurs nœuds déjà réglés
+        ros2 launch aspi_bringup robot.launch.py esp_port:=/tmp/esp_bridge
+    - aspi_bringup : le package
+    - robot.launch.py : le fichier qui liste les nœuds à démarrer et leurs réglages
+    - nom:=valeur : un argument du fichier launch (sans -p). Voir ceux qui existent :
+      ros2 launch aspi_bringup robot.launch.py --show-args
+    robot.launch.py démarre 5 nœuds : le bridge, l'odométrie, le lidar, slam_toolbox et
+    robot_state_publisher (la description du robot). Avec run, il faudrait un terminal pour chacun.
+    Ne pas lancer le bridge avec run en même temps : deux programmes ne peuvent pas lire
+    correctement le même port série.
+
+## Les valeurs par défaut
+    Un paramètre ou un argument non précisé prend sa valeur par défaut, écrite dans le code.
+    Le launch envoie toujours sa propre valeur au nœud : c'est donc le défaut de robot.launch.py
+    (esp_port) qui compte avec launch, et celui de imubridge.py (port) avec run.
+
+## Regarder ce qui se passe
+    - ros2 node list                    : quels nœuds tournent ?
+    - ros2 topic list                   : quels topics existent ?
+    - ros2 topic echo /odom             : que contiennent les messages ? (--once : un seul)
+    - ros2 topic hz /scan               : combien de messages par seconde ?
+    - ros2 param get /imu_bridge port   : quelle valeur a ce paramètre ?
+
 # Aspi_imu_bridge
 
 ## Struct.unpack (ou pack)
@@ -177,7 +218,7 @@
     La carte ESP32 a la même sorte de puce (CP2102 ou CH340) à côté de son port USB : c'est par là
     que passent le flashage et les logs (UART0). Branchée en USB sur le Pi, même juste pour
     l'alimenter, elle devient donc un deuxième /dev/ttyUSB*.
-    (L'UART2 câblée sur les broches GPIO du Pi est une autre liaison : /dev/ttyAMA0 ou /dev/serial0.)
+    (L'UART2 câblée sur les broches GPIO du Pi est une autre liaison : /dev/ttyAMA0.)
 
 ## Pourquoi /dev/serial/by-id/ plutôt que /dev/ttyUSB<numéro>
     Linux donne les numéros dans l'ordre où il découvre les appareils : le premier trouvé est ttyUSB0.
