@@ -122,7 +122,7 @@ ros2 launch aspi_bringup robot.launch.py
 
 ## Next steps
 
-1. **Whole `robot.launch.py` with the lidar**, first map. Check that lidar 0° points forward (an object in front appears at +x, else `rpy="0 0 ${pi}"` on `laser_joint`). Then switch the Fixed Frame of `rviz/aspi.rviz` from `odom` to `map`. `slam_toolbox` is not installed on the home PC (only needed to run this launch there).
+1. **Whole `robot.launch.py` with the lidar**, first map (first `git pull` + `make build` on the Pi, for the new default `esp_port`). On the desk, keep the lidar still: without wheel motion, slam_toolbox doesn't know it moved. Check that lidar 0° points forward (an object in front appears at +x, else `rpy="0 0 ${pi}"` on `laser_joint`). Then switch the Fixed Frame of `rviz/aspi.rviz` from `odom` to `map`. `slam_toolbox` is not installed on the home PC (only needed to run this launch there).
 2. **Motor control** (ESP32 PWM, commands from the Pi), then Nav2 (`robot_radius: 0.125`). Before wiring the Pi's TX pin: check that `/proc/cmdline` has no `console=ttyAMA0`, otherwise the kernel may write to the ESP32.
 
 To check once the robot is assembled:

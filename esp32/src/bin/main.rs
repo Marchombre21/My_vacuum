@@ -7,10 +7,10 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use defmt::info;
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Ticker};
+use embassy_time::{Duration, Ticker, Timer};
 use esp_hal::clock::CpuClock;
+use esp_hal::delay::Delay;
 use esp_hal::i2c::master::{Config as I2cConfig, I2c};
 use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
@@ -22,12 +22,14 @@ use esp_hal::pcnt::{
     Pcnt
 };
 
-use esp_println as _;
+use esp_println::println;
 
 #[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    // Répété chaque seconde pour être visible même si on branche le moniteur après le plantage.
     loop {
-        info!("Panic!");
+        println!("{}", info);
+        Delay::new().delay_millis(1000);
     }
 }
 
@@ -78,14 +80,12 @@ async fn main(spawner: Spawner) -> ! {
     setup_quadrature(&pcnt.unit1, right_a.peripheral_input(), right_b.peripheral_input());
 
     // Au démarrage, le mpu 6500 est en mode veille et c'est le registre 0x6B qui contrôle ça. En écrivant 0x00 sur ce registre, ça met donc les 8 bits de ce registre à 0 et ça désactive donc le mode veille.
-    match i2c_bus.write_async(MPU_ADDR, &[0x6B, 0x00]).await {
-        Err(_) => {
-            info!("MPU not launched")
-        }
-        Ok(_) => {
-            info!("MPU launched")
-        }
+    // À l'allumage, il peut ne pas être encore prêt : on réessaie jusqu'à ce qu'il réponde.
+    while let Err(e) = i2c_bus.write_async(MPU_ADDR, &[0x6B, 0x00]).await {
+        println!("IMU muette, nouvel essai : {:?}", e);
+        Timer::after(Duration::from_millis(100)).await;
     }
+    println!("IMU reveillee");
 
     let mut registers;
     let first_register = [0x3B];
@@ -105,10 +105,16 @@ async fn main(spawner: Spawner) -> ! {
         // de mon buffer registers. Mais tant que le buffer ne sera pas rempli, le slave devra continuer de le remplir avec les données de ses registres. Il va donc incrémenter
         // son pointeur de registre de 1 et remplir le 2e emplacement de mon buffer et ainsi de suite jusqu'à ce que j'ai le résultat des 14 registres voulus (vu qu'ils sont côte à
         // côte dans la liste des registres).
-        i2c_bus
+        if let Err(e) = i2c_bus
             .write_read_async(MPU_ADDR, &first_register, &mut registers)
             .await
-            .unwrap();
+        {
+            // On saute ce paquet et on réveille l'IMU, au cas où elle aurait redémarré.
+            println!("Lecture IMU ratee : {:?}", e);
+            let _ = i2c_bus.write_async(MPU_ADDR, &[0x6B, 0x00]).await;
+            ticker.next().await;
+            continue;
+        }
 
         let mut now = pcnt.unit0.value();
         left_total = left_total.wrapping_add(now.wrapping_sub(left_last) as i32);

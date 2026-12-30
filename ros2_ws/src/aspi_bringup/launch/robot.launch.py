@@ -51,7 +51,11 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 'lidar_port',
-                default_value='/dev/ttyUSB0',
+                default_value=(
+                    '/dev/serial/by-id/usb-Silicon_Labs_CP2102N_USB_to_UART_'
+                    'Bridge_Controller_3c6ccb821d5ef011b4e255401045c30f'
+                    '-if00-port0'
+                ),
                 description='Specifying usb port to connected lidar',
             ),
             DeclareLaunchArgument(
