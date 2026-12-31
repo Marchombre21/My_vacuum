@@ -47,10 +47,11 @@ Python format `'>7h2i'`. 115200 baud. Conversion to ROS units is done on the Pi,
 
 ### `esp32/` — firmware (`src/bin/main.rs`)
 - esp-hal 1.1 + esp-rtos/embassy async. Use esp-hal's `*_async` methods (those without the suffix block). The FPU only handles `f32`: avoid `f64`.
-- Pins: I2C SCL=18, SDA=23; UART2 TX=17, RX=16; left encoder A/B = 25/26, right = 32/33. Avoid strapping pins 0/2/5/12/15, flash 6–11, and 34–39 (no internal pull-up). UART0 is the USB port (flash and logs).
+- Pins: I2C SCL=18, SDA=23; UART2 TX=17, RX=16; left encoder A/B = 25/26, right = 32/33. L298N: left ENA/IN1/IN2 = 27/22/21 (tested), right ENB/IN3/IN4 = 13/19/4 (planned, not wired). Avoid strapping pins 0/2/5/12/15, flash 6–11, and 34–39 (no internal pull-up). UART0 is the USB port (flash and logs).
 - IMU: MPU-6500 (per its label) at 0x68. Accel and gyro scales are the same as the 6050's, the temperature formula differs.
 - Encoders: PCNT, ×4 quadrature. The hardware counter is `i16`, never cleared; the loop accumulates wrapping differences into an `i32`.
-- `defmt` is not fully set up (`build.rs` lacks `-Tdefmt.x`, no `DEFMT_LOG` in `.cargo/config.toml`), so `info!` messages, including `Panic!`, are probably not displayed. An I2C error (e.g. IMU unplugged) panics: the ESP32 just goes silent.
+- `src/bin/motor_test.rs`: bench test of the left wheel (LEDC PWM, 1 kHz, 40 %), runs once, EN restarts it. It replaces the normal firmware on the ESP32.
+- Logs: `println!` on the USB port. `defmt` is not set up (`info!` is compiled out). An IMU read error is retried, not fatal.
 
 ### `ros2_ws/src/` — colcon workspace (never nest packages)
 - **`aspi_imu_bridge`** (Python, node `imu_bridge`, class in `imubridge.py`): only one process can read the serial port, so this node publishes everything coming from the ESP32, and will later send it the motor commands.
@@ -88,7 +89,7 @@ ros2 launch aspi_bringup visu.launch.py
 - Expected with the fake ESP32: after ~2 s, `/imu/data_raw` with `linear_acceleration.z` ≈ 9.81, `/joint_states` at ~99 Hz, `/odom` with `linear.x` ≈ 0.053 m/s. Without a lidar, `rplidar_node` dies at once (code 80008004) and there is no `/map`: normal.
 - `ros2 topic echo <topic> <type> --once`: giving the type lets it wait for a publisher. Add `--full-length` for long strings.
 - URDF alone: `description.launch.py` + `ros2 run joint_state_publisher_gui joint_state_publisher_gui` (never with the bridge, both publish `/joint_states`) + `rviz2`.
-- Firmware, from `esp32/`: `source ~/export-esp.sh`, then `cargo build --release` or `cargo run --release` (flash + monitor). On WSL2, first pass the USB device through with `usbipd` from Windows. Toolchain install: `cargo install espup --locked && espup install`, `cargo install espflash --locked` (not Espressif's EIM / ESP-IDF installer).
+- Firmware, from `esp32/`: `source ~/export-esp.sh`, then `cargo build --release` or `cargo run --release --bin aspi_esp32` (flash + monitor; `--bin` is required since there are two programs, `motor_test` is the other). On WSL2, first pass the USB device through with `usbipd` from Windows. Toolchain install: `cargo install espup --locked && espup install`, `cargo install espflash --locked` (not Espressif's EIM / ESP-IDF installer).
 
 ## Raspberry Pi
 
@@ -96,7 +97,7 @@ ros2 launch aspi_bringup visu.launch.py
 - The repo is in `~/Aspi`, read only (HTTPS): push from the PC, then `git pull` + `make build` on the Pi. New dependencies: `rosdep install --from-paths src --ignore-src -r -y`.
 - Long commands: `tmux new -A -s install`. Shut down with `sudo poweroff`. After a boot-file update it boots twice (~5 min).
 - **ESP32 port: `/dev/ttyAMA0`** (GPIO14/15). It is the default `esp_port` (`/dev/serial0` does not exist on the Pi 5). `serial-getty@ttyAMA0` is masked, otherwise it locks the port (`Permission denied`).
-- Lidar port: `/dev/ttyUSB0`, or the stable name, needed if the ESP32 is also plugged in USB (`ttyUSB` numbers can swap): `/dev/serial/by-id/usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_3c6ccb821d5ef011b4e255401045c30f-if00-port0`
+- `ttyUSB` numbers of the lidar and the ESP32 can swap: use `/dev/serial/by-id/`.
 
 ```bash
 ros2 launch aspi_bringup robot.launch.py
@@ -104,6 +105,8 @@ ros2 launch aspi_bringup robot.launch.py
 
 ## Pitfalls
 
+- Motor bench tests, wheels in the air: ESP32 USB first, then the battery; to stop, battery first, then USB. Without a running program the L298N inputs float and a motor may start.
+- L298N: the regulator jumper must be on (the +5V terminal is then an output, connect nothing to it). On ENA/ENB, use the pin at the board's edge: the inner one is 5 V.
 - **Unknown names are silently ignored**: node parameters (dict or yaml) must use the names the node declares, `launch_arguments` those the included launch declares. Check with `ros2 param get` and `ros2 launch <pkg> <file> --show-args`.
 - slam_toolbox is a lifecycle node: start it by including its own launch file, which activates it. That launch defaults `use_sim_time` to `true`, so pass it explicitly.
 - `aspi_bringup`'s and `aspi_description`'s files are copied into `install/`, not symlinked: `make build` after each edit. Re-source after the first build of a new package.
@@ -118,12 +121,19 @@ ros2 launch aspi_bringup robot.launch.py
 - ESP32 → Pi link and IMU (2026-12-28), at rest: gyro within ±0.003 rad/s (variances 3.5–6.4e-06), accel variances 0.4–1.2e-03, accel z ≈ 10.36 lying flat (sensor offset of about 5 %, not corrected).
 - Lidar alone: `/scan` at 10.0 Hz, 720 points per turn, `range_max` 16 m.
 - Wheels: Ø 67 mm with the tire (sold as 65). Encoders tested by hand on 2026-12-29: 1:45 ratio, signs of both wheels and `i16` wrap-around OK.
+- Left motor through the L298N (2026-12-31), no load, 40 % PWM: ≈ 1715 counts/s (0.87 turn/s, ≈ 0.18 m/s), about 0.5 s to reach speed, ≈ 186 counts of coasting after the cut, 2 % difference between directions.
 - Pi: about 52 °C idle, without a cooler.
 
 ## Next steps
 
-1. **Whole `robot.launch.py` with the lidar**, first map (first `git pull` + `make build` on the Pi, for the new default `esp_port`). On the desk, keep the lidar still: without wheel motion, slam_toolbox doesn't know it moved. Check that lidar 0° points forward (an object in front appears at +x, else `rpy="0 0 ${pi}"` on `laser_joint`). Then switch the Fixed Frame of `rviz/aspi.rviz` from `odom` to `map`. `slam_toolbox` is not installed on the home PC (only needed to run this launch there).
-2. **Motor control** (ESP32 PWM, commands from the Pi), then Nav2 (`robot_radius: 0.125`). Before wiring the Pi's TX pin: check that `/proc/cmdline` has no `console=ttyAMA0`, otherwise the kernel may write to the ESP32.
+1. **Motor control**:
+   - Left motor: IN1 makes the count go down (= backward). Swap its red/white wires on OUT1/OUT2 so that IN1 = forward.
+   - Wire the right motor (OUT3/OUT4) and extend `motor_test.rs` to both wheels. Going forward, the right raw count must go down (the bridge negates it).
+   - Then commands from the Pi (`imu_bridge` → ESP32), motors cut if no command arrives for a fraction of a second, and speed regulation with the encoders.
+   - Current bench state: the ESP32 runs `motor_test` and its TX/GND wires to the Pi are unplugged. Reflash `aspi_esp32` and rewire (Pi off) before using the bridge.
+2. **Nav2** (`robot_radius: 0.125`).
+
+Before wiring the Pi's TX pin: check that `/proc/cmdline` has no `console=ttyAMA0`, otherwise the kernel may write to the ESP32.
 
 To check once the robot is assembled:
 - Pushed forward, both wheel positions must grow (else fix the signs in the bridge).
@@ -132,9 +142,11 @@ To check once the robot is assembled:
 - `linear.x` jitter at constant speed (messages are stamped when the Pi reads them). If it is a problem: 1 ms bridge timer, then averaging, then an ESP32 timestamp in the packet.
 
 Small open items:
+- The L298N's GND terminal holds both the battery wire and the ESP32's GND, barely: use a lever connector (Wago) on the robot.
+- ESP32 sometimes silent after the Pi powers on, until EN is pressed (2026-12-30). Cause unknown: replugging its USB with the Pi running works, and the last 4 power-ons were fine. If it comes back, don't press EN: first listen to its USB port, then try a reset through DTR/RTS (`dtr=False`, `rts` True then False).
+- `slam_toolbox` is not installed on the home PC (only needed to run `robot.launch.py` there).
 - Pass `use_sim_time` to `odom_maker` in `robot.launch.py`, needed to replay a rosbag (`/scan /joint_states /imu/data_raw`) at school without hardware (the bridge is not started then).
 - Bridge unit tests: extract the decoding from `read_serial` into a pure function, then test a valid packet, a bad checksum, junk before the header, a split packet, and the conversions.
-- Finish the `defmt` setup so that `info!("Panic!")` is displayed (proposed, not decided).
 - The bridge's temperature formula is the MPU-6050's; for a 6500: `/333.87 + 21` (value unused). Reading `WHO_AM_I` (0x75) would confirm the chip: `0x70` = 6500, `0x68` = 6050.
 - `respawn=True` on the bridge and lidar nodes for the real robot.
 - `cmake_minimum_required` 3.5 → 3.20 in `aspi_bringup` (harmless warning).
